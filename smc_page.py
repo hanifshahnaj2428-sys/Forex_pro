@@ -59,7 +59,7 @@ def _fetch_live_candles(
     api_key: str,
 ) -> tuple[list[dict] | None, str]:
     if not api_key:
-        return None, "API Key পাওয়া যায়নি (সিমুলেটেড চার্ট দেখানো হচ্ছে)"
+        return None, "API Key নেই (স্বয়ংক্রিয় ব্যাকআপ ক্যান্ডেল দেখানো হচ্ছে)"
 
     url = "https://api.twelvedata.com/time_series"
     params = {
@@ -76,8 +76,8 @@ def _fetch_live_candles(
         payload = resp.json()
 
         if payload.get("status") == "error" or "values" not in payload:
-            msg = payload.get("message", "লাইভ ডেটা পাওয়া যায়নি")
-            return None, f"API সতর্কতা: {msg} (সিমুলেটেড ব্যাকআপ চালু)"
+            msg = payload.get("message", "ডেটা পাওয়া যায়নি")
+            return None, f"API সতর্কতা: {msg} (ব্যাকআপ ক্যান্ডেল চালু)"
 
         raw_values = list(reversed(payload["values"]))
         candles = []
@@ -99,44 +99,43 @@ def _fetch_live_candles(
             )
 
         if len(candles) < 8:
-            return None, "পর্যাপ্ত লাইভ ক্যান্ডেল পাওয়া যায়নি (সিমুলেটেড ব্যাকআপ চালু)"
+            return None, "পর্যাপ্ত ক্যান্ডেল পাওয়া যায়নি (ব্যাকআপ ক্যান্ডেল চালু)"
 
-        return candles, "লাইভ মার্কেট API (Twelve Data)"
+        return candles, "Twelve Data মার্কেট ফিড"
     except Exception as exc:
-        return None, f"সংযোগ সমস্যা ({exc}) — সিমুলেটেড ব্যাকআপ চালু"
+        return None, f"সংযোগ সমস্যা ({exc}) — ব্যাকআপ ক্যান্ডেল চালু"
 
 
-def _build_simulated_candles(
+def _build_default_candles(
     pair: str,
-    pdh: float,
-    pdl: float,
-    current: float,
     step_minutes: int,
     bars: int,
 ) -> list[dict]:
-    low_bound = min(pdl, current)
-    high_bound = max(pdh, current)
-    span = max(high_bound - low_bound, abs(current) * 0.0025, 1e-4)
-    mid = (low_bound + high_bound) / 2.0
-    amp = span * 0.36
     decimals = _get_decimals(pair)
-    is_bullish = current >= mid
+    if "XAU" in pair:
+        base = 2680.0
+        span = 36.0
+    elif "ETH" in pair:
+        base = 3200.0
+        span = 90.0
+    elif "JPY" in pair:
+        base = 152.5
+        span = 1.4
+    else:
+        base = 1.0905
+        span = 0.0045
 
+    amp = span * 0.36
     start_dt = datetime.now(BD_TZ) - timedelta(minutes=step_minutes * bars)
     candles = []
-    prev_close = round(max(low_bound, min(high_bound, mid)), decimals)
+    prev_close = round(base, decimals)
 
     for i in range(bars):
         t_sec = int((start_dt + timedelta(minutes=step_minutes * i)).timestamp())
-        trend_drift = ((i / max(bars - 1, 1)) - 0.5) * (span * 0.32 if is_bullish else -span * 0.32)
-        wave = math.sin(i * 0.44) * (amp * 0.72) + math.cos(i * 0.21) * (amp * 0.35)
-        raw_close = mid + trend_drift + wave
-        if i == bars - 1:
-            raw_close = current
-
-        close_p = round(max(low_bound * 0.9985, min(high_bound * 1.0015, raw_close)), decimals)
+        wave = math.sin(i * 0.42) * amp + math.cos(i * 0.19) * (amp * 0.35)
+        close_p = round(base + wave, decimals)
         open_p = prev_close
-        wick = abs(close_p - open_p) * 0.6 + span * 0.045
+        wick = abs(close_p - open_p) * 0.55 + span * 0.04
         high_p = round(max(open_p, close_p) + wick, decimals)
         low_p = round(min(open_p, close_p) - wick, decimals)
 
@@ -201,7 +200,7 @@ def _build_zone_overlay(
                 {"time": candles[idx_last]["time"], "position": "belowBar", "color": "#f7a600", "shape": "arrowUp", "text": "LL"},
             ]
         )
-        zone_summary = f"ক্যান্ডেল স্ট্রাকচার অনুযায়ী প্রাইস {struct_type}-তে আছে; বর্তমান ক্লোজ {_fmt_price(pair, last_close)}।"
+        zone_summary = f"ক্যান্ডেল স্ট্রাকচার অনুযায়ী প্রাইস {struct_type}-তে আছে।"
         zone_levels_text = f"হাই: {_fmt_price(pair, high_bound)} | 50% EQ: {_fmt_price(pair, mid)} | লো: {_fmt_price(pair, low_bound)}"
 
     elif tool_key == "BOS":
@@ -219,7 +218,7 @@ def _build_zone_overlay(
                 "text": "BOS",
             }
         ]
-        zone_summary = "সাম্প্রতিক ক্যান্ডেল ডেটা অনুযায়ী BOS ব্রেকআউট/ব্রেকডাউন লেভেল চার্টে মার্ক করা হয়েছে।"
+        zone_summary = "সাম্প্রতিক ক্যান্ডেল অনুযায়ী BOS ব্রেকআউট/ব্রেকডাউন লেভেল চার্টে মার্ক করা হয়েছে।"
         zone_levels_text = f"BOS লেভেল: {_fmt_price(pair, bos_level)} | টার্গেট: {_fmt_price(pair, high_bound if is_bullish else low_bound)}"
 
     elif tool_key == "CHoCH":
@@ -323,9 +322,11 @@ def _render_smc_chart(
     lines_json = json.dumps(scan_payload["price_lines"])
     markers_json = json.dumps(scan_payload["markers"])
     show_sec = "true" if tf_label in ("15m", "5m") else "false"
+    precision = _get_decimals(pair)
+    min_move = 1 / (10 ** precision)
 
     html = (
-        '<div style="position:relative; width:100%; height:295px; border-radius:10px; overflow:hidden; border:1px solid #2a2e39; background:#131722;">'
+        '<div style="position:relative; width:100%; height:315px; border-radius:10px; overflow:hidden; border:1px solid #2a2e39; background:#131722;">'
         f'<div style="position:absolute; top:8px; left:10px; z-index:10; background:rgba(19,23,34,0.92); border:1px solid #2a2e39; padding:4px 9px; border-radius:6px; font-size:11px; color:#d1d4dc; font-family:JetBrains Mono,monospace;">'
         f'<b>{pair} · {tf_label} · {tool_title}</b>'
         "</div>"
@@ -336,7 +337,7 @@ def _render_smc_chart(
         "const container = document.getElementById('smc_chart_box');"
         "const chart = LightweightCharts.createChart(container, {"
         "width: container.clientWidth,"
-        "height: 295,"
+        "height: 315,"
         "layout: { background: { type: 'solid', color: '#131722' }, textColor: '#b2b5be' },"
         "grid: { vertLines: { color: 'rgba(42, 46, 57, 0.55)' }, horzLines: { color: 'rgba(42, 46, 57, 0.55)' } },"
         "rightPriceScale: { borderColor: '#2a2e39' },"
@@ -344,7 +345,8 @@ def _render_smc_chart(
         "});"
         "const series = chart.addCandlestickSeries({"
         "upColor: '#26a69a', downColor: '#ef5350', borderVisible: false,"
-        "wickUpColor: '#26a69a', wickDownColor: '#ef5350'"
+        "wickUpColor: '#26a69a', wickDownColor: '#ef5350',"
+        f"priceFormat: {{ type: 'price', precision: {precision}, minMove: {min_move} }}"
         "});"
         f"series.setData({candles_json});"
         f"const priceLines = {lines_json};"
@@ -359,12 +361,12 @@ def _render_smc_chart(
         "window.addEventListener('resize', () => { chart.applyOptions({ width: container.clientWidth }); });"
         "</script>"
     )
-    components.html(html, height=303)
+    components.html(html, height=323)
 
 
 def render_smc_tool(data: dict) -> None:
     st.markdown(
-        '<div style="font-size:18px; color:#ffffff; margin-bottom:10px;"><b>🧠 ADVANCE SMC TOOL • লাইভ API স্ক্যানার</b></div>',
+        '<div style="font-size:18px; color:#ffffff; margin-bottom:10px;"><b>🧠 ADVANCE SMC TOOL</b></div>',
         unsafe_allow_html=True,
     )
 
@@ -391,27 +393,6 @@ def render_smc_tool(data: dict) -> None:
             key="smc_td_api_key",
         )
 
-        default_cfg = pairs.get(selected_pair, {"pdh": 2700.0, "pdl": 2650.0, "current": 2675.0})
-        s1, s2, s3 = st.columns(3)
-        swing_high = s1.number_input(
-            "**ব্যাকআপ হাই / PDH**",
-            value=float(default_cfg.get("pdh", 1.0)),
-            format="%.5f",
-            key="smc_high_val",
-        )
-        swing_low = s2.number_input(
-            "**ব্যাকআপ লো / PDL**",
-            value=float(default_cfg.get("pdl", 0.5)),
-            format="%.5f",
-            key="smc_low_val",
-        )
-        curr_price = s3.number_input(
-            "**ব্যাকআপ প্রাইস**",
-            value=float(default_cfg.get("current", 0.75)),
-            format="%.5f",
-            key="smc_curr_val",
-        )
-
         selected_tool_key = st.radio(
             "**যে SMC Tool স্ক্যান করতে চান তা সিলেক্ট করুন:**",
             [t[0] for t in SMC_TOOLS],
@@ -421,8 +402,8 @@ def render_smc_tool(data: dict) -> None:
 
         run_scan = st.button("🔍 অ্যানালাইসিস করুন", key="smc_run_analysis_btn")
 
-    if "smc_live_scan_result" not in st.session_state:
-        st.session_state["smc_live_scan_result"] = None
+    if "smc_clean_scan_result" not in st.session_state:
+        st.session_state["smc_clean_scan_result"] = None
 
     if run_scan:
         chosen_tool = next(t for t in SMC_TOOLS if t[0] == selected_tool_key)
@@ -436,17 +417,15 @@ def render_smc_tool(data: dict) -> None:
             api_key=api_key,
         )
 
-        if live_candles:
-            candles_to_use = live_candles
-        else:
-            candles_to_use = _build_simulated_candles(
+        candles_to_use = (
+            live_candles
+            if live_candles
+            else _build_default_candles(
                 pair=selected_pair,
-                pdh=swing_high,
-                pdl=swing_low,
-                current=curr_price,
                 step_minutes=step_min,
                 bars=bar_cnt,
             )
+        )
 
         payload = _build_zone_overlay(
             pair=selected_pair,
@@ -454,7 +433,7 @@ def render_smc_tool(data: dict) -> None:
             tool_key=selected_tool_key,
         )
 
-        st.session_state["smc_live_scan_result"] = {
+        st.session_state["smc_clean_scan_result"] = {
             "pair": selected_pair,
             "tf": selected_tf,
             "tf_desc": tf_desc,
@@ -465,10 +444,10 @@ def render_smc_tool(data: dict) -> None:
             "scanned_at": datetime.now(BD_TZ).strftime("%H:%M:%S BD"),
         }
 
-    res = st.session_state.get("smc_live_scan_result")
+    res = st.session_state.get("smc_clean_scan_result")
     if not res:
         st.info(
-            "**পেয়ার, টাইমফ্রেম (`4H`, `1H`, `30m`, `15m`, `5m`) ও SMC Tool বেছে '🔍 অ্যানালাইসিস করুন' চাপুন। শুধু নির্বাচিত পেয়ারটির লাইভ মার্কেট ডেটা আনা হবে।**"
+            "**পেয়ার, টাইমফ্রেম (`4H`, `1H`, `30m`, `15m`, `5m`) ও SMC Tool বেছে '🔍 অ্যানালাইসিস করুন' চাপুন।**"
         )
         return
 
@@ -478,7 +457,7 @@ def render_smc_tool(data: dict) -> None:
         f'<span style="font-size:15px; color:#ffffff;"><b>✅ {res["pair"]} ({res["tf"]}) · {res["tool_title"]}</b></span>'
         f'<span class="mono" style="font-size:11px; color:#9598a1;"><b>{res["scanned_at"]}</b></span>'
         "</div>"
-        f'<div style="font-size:12px; color:#5b8cff; margin-bottom:4px;"><b>ডেটা সোর্স:</b> {res["source_status"]}</div>'
+        f'<div style="font-size:12px; color:#5b8cff; margin-bottom:4px;"><b>সোর্স:</b> {res["source_status"]}</div>'
         f'<div style="font-size:12px; color:#9598a1; margin-bottom:6px;"><b>টাইমফ্রেম ফোকাস:</b> {res["tf_desc"]}</div>'
         f'<div class="mono" style="font-size:12px; color:#26a69a; margin-bottom:6px;"><b>{res["payload"]["zone_levels_text"]}</b></div>'
         f'<div style="font-size:12px; color:#d1d4dc; line-height:1.5;"><b>জোন আইডেন্টিটি:</b> {res["payload"]["zone_summary"]}</div>'
