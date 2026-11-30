@@ -1,6 +1,7 @@
 import streamlit as st
 from home_page import render_home
 from settings_page import render_settings
+from smc_page import render_smc_tool
 from storage import load_data
 
 st.set_page_config(
@@ -96,15 +97,17 @@ with st.sidebar:
 
     menu_page = st.radio(
         "**নেভিগেশন মেনু**",
-        ["📊 হোম ও চার্ট", "⚙️ সেটিংস"],
+        ["📊 হোম ও চার্ট", "🧠 ADVANCE SMC TOOL", "⚙️ সেটিংস"],
         label_visibility="collapsed",
         key="sidebar_nav_page",
     )
 
     st.divider()
-    st.markdown('<div style="font-size:12px; color:#9598a1;"><b>ভবিষ্যৎ ফিচার:</b> নতুন মডিউল যুক্ত করার জন্য প্রস্তুত।</div>', unsafe_allow_html=True)
+    st.markdown('<div style="font-size:12px; color:#9598a1;"><b>মেনু আপডেট:</b> নতুন SMC টুল সক্রিয় হয়েছে।</div>', unsafe_allow_html=True)
 
 if menu_page == "📊 হোম ও চার্ট":
     render_home(data)
+elif menu_page == "🧠 ADVANCE SMC TOOL":
+    render_smc_tool(data)
 else:
     render_settings(data)
