@@ -7,7 +7,7 @@ st.set_page_config(
     page_title="ট্রেডডেস্ক প্রো • বাংলা টার্মিনাল",
     page_icon="📈",
     layout="centered",
-    initial_sidebar_state="collapsed",
+    initial_sidebar_state="expanded",
 )
 
 st.markdown(
@@ -19,22 +19,25 @@ st.markdown(
             font-family: 'Hind Siliguri', sans-serif;
         }
         .stApp {
-            background: linear-gradient(180deg, #0b0e14 0%, #07090d 100%);
+            background: linear-gradient(180deg, #0a0d12 0%, #06080c 100%);
             color: #d1d4dc;
         }
-        [data-testid="stHeader"], [data-testid="stToolbar"], footer {
-            visibility: hidden;
-            height: 0px;
+        [data-testid="stHeader"], footer {
+            background: transparent;
         }
         .block-container {
             padding-top: 0.9rem;
-            padding-bottom: 4.5rem;
-            max-width: 500px;
+            padding-bottom: 3rem;
+            max-width: 520px;
+        }
+        section[data-testid="stSidebar"] {
+            background-color: #11151f;
+            border-right: 1px solid #2a2e39;
         }
         .tv-panel {
             background: #131722;
             border: 1px solid #2a2e39;
-            border-radius: 10px;
+            border-radius: 12px;
             padding: 12px 14px;
             margin-bottom: 10px;
         }
@@ -47,7 +50,7 @@ st.markdown(
             color: #26a69a;
             border: 1px solid rgba(38, 166, 154, 0.4);
             padding: 2px 8px;
-            border-radius: 4px;
+            border-radius: 999px;
             font-size: 11px;
             font-weight: 700;
         }
@@ -56,7 +59,7 @@ st.markdown(
             color: #9598a1;
             border: 1px solid rgba(120, 123, 134, 0.3);
             padding: 2px 8px;
-            border-radius: 4px;
+            border-radius: 999px;
             font-size: 11px;
             font-weight: 700;
         }
@@ -65,35 +68,9 @@ st.markdown(
             color: #f7a600;
             border: 1px solid rgba(247, 166, 0, 0.4);
             padding: 2px 8px;
-            border-radius: 4px;
+            border-radius: 999px;
             font-size: 11px;
             font-weight: 700;
-        }
-        .stTabs [data-baseweb="tab-list"] {
-            position: fixed;
-            bottom: 0;
-            left: 50%;
-            transform: translateX(-50%);
-            width: 100%;
-            max-width: 500px;
-            background: #131722;
-            border-top: 1px solid #2a2e39;
-            padding: 6px 8px;
-            z-index: 999;
-            gap: 8px;
-        }
-        .stTabs [data-baseweb="tab"] {
-            flex: 1;
-            border-radius: 8px;
-            padding: 7px 6px;
-            color: #9598a1;
-            font-weight: 700;
-            font-size: 13px;
-            background: #1e222d;
-        }
-        .stTabs [aria-selected="true"] {
-            background: #2962ff !important;
-            color: #ffffff !important;
         }
         .stButton > button, .stFormSubmitButton > button {
             background: #2962ff;
@@ -113,13 +90,21 @@ st.markdown(
 
 data = load_data()
 
-tab_home, tab_settings = st.tabs([
-    "📊 হোম ও চার্ট",
-    "⚙️ সেটিংস",
-])
+with st.sidebar:
+    st.markdown('<div style="font-size:18px; color:#ffffff; margin-bottom:4px;"><b>⚡ ট্রেডডেস্ক মেনু</b></div>', unsafe_allow_html=True)
+    st.markdown('<div style="font-size:12px; color:#9598a1; margin-bottom:12px;"><b>প্রো ট্রেডিং টার্মিনাল • UTC+6</b></div>', unsafe_allow_html=True)
 
-with tab_home:
+    menu_page = st.radio(
+        "**নেভিগেশন মেনু**",
+        ["📊 হোম ও চার্ট", "⚙️ সেটিংস"],
+        label_visibility="collapsed",
+        key="sidebar_nav_page",
+    )
+
+    st.divider()
+    st.markdown('<div style="font-size:12px; color:#9598a1;"><b>ভবিষ্যৎ ফিচার:</b> নতুন মডিউল যুক্ত করার জন্য প্রস্তুত।</div>', unsafe_allow_html=True)
+
+if menu_page == "📊 হোম ও চার্ট":
     render_home(data)
-
-with tab_settings:
+else:
     render_settings(data)
