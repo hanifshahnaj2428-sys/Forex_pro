@@ -8,10 +8,10 @@ import streamlit.components.v1 as components
 BD_TZ = pytz.timezone("Asia/Dhaka")
 
 SESSIONS = [
-    ("সিডনি", 3, 12),
-    ("টোকিও", 6, 15),
-    ("লন্ডন", 14, 23),
-    ("নিউ ইয়র্ক", 19, 4),
+    ("সিডনি", 3, 12, "কম গতি · রেঞ্জিং প্রবণতা"),
+    ("টোকিও", 6, 15, "মাঝারি গতি · এশিয়ান রেঞ্জ তৈরি"),
+    ("লন্ডন", 14, 23, "বেশি গতি · ব্রেকআউট ও লিকুইডিটি সুইপ"),
+    ("নিউ ইয়র্ক", 19, 4, "খুব বেশি গতি · বড় মুভ ও রিভার্সাল"),
 ]
 
 TIMEFRAMES = {
@@ -26,6 +26,38 @@ def _is_in_range(hour: int, start: int, end: int) -> bool:
     if start < end:
         return start <= hour < end
     return hour >= start or hour < end
+
+
+def _get_session_reaction_alert(hour: int) -> tuple[str, str, str]:
+    if _is_in_range(hour, 19, 23):
+        return (
+            "🔥 লন্ডন + নিউ ইয়র্ক ওভারল্যাপ সক্রিয় (১৯:০০–২৩:০০ BD)",
+            "বাজারে সর্বোচ্চ লিকুইডিটি ও ভোলাটিলিটি চলছে। বড় প্রাইস সুইং, PDH/PDL সুইপ এবং দ্রুত ব্রেকআউটের সম্ভাবনা বেশি—ট্রেডে কনফার্মেশন ও টাইট রিস্ক ম্যানেজমেন্ট রাখুন।",
+            "#ef5350",
+        )
+    if _is_in_range(hour, 14, 19):
+        return (
+            "⚡ লন্ডন সেশন সক্রিয় (১৪:০০–২৩:০০ BD)",
+            "ইউরোপিয়ান ভলিউম প্রবেশ করছে। এশিয়ান সেশনের হাই/লো সুইপ করে দিনের মূল ট্রেন্ড তৈরি হওয়ার প্রবণতা দেখা যায়।",
+            "#26a69a",
+        )
+    if _is_in_range(hour, 23, 4):
+        return (
+            "🌆 নিউ ইয়র্ক লেট সেশন (২৩:০০–০৪:০০ BD)",
+            "লন্ডন ক্লোজের পর বাজারে প্রফিট-টেকিং, রিট্রেসমেন্ট বা তুলনামূলক ধীরগতির মুভমেন্ট দেখা যেতে পারে।",
+            "#f7a600",
+        )
+    if _is_in_range(hour, 6, 14):
+        return (
+            "🌏 এশিয়ান / টোকিও সেশন (০৬:০০–১৫:০০ BD)",
+            "বাজার সাধারণত একটি নির্দিষ্ট রেঞ্জের ভেতরে কনসোলিডেট করে। বড় ব্রেকআউটের চেয়ে সাপোর্ট-রেজিস্ট্যান্স বা রেঞ্জ ট্রেড বেশি কার্যকর হয়।",
+            "#5b8cff",
+        )
+    return (
+        "🌙 সিডনি আর্লি সেশন (০৩:০০–১২:০০ BD)",
+        "বাজারে ভলিউম ও ভোলাটিলিটি তুলনামূলক কম থাকে। স্প্রেড যাচাই করে ধৈর্য ধরে লন্ডন সেশনের জন্য সেটআপ পর্যবেক্ষণ করুন।",
+        "#9598a1",
+    )
 
 
 def _price_badge(current: float, pdh: float, pdl: float) -> tuple[str, str]:
@@ -199,8 +231,19 @@ def render_home(data: dict) -> None:
     )
     st.markdown(clock_html, unsafe_allow_html=True)
 
+    # সেশনে মার্কেট রিঅ্যাকশন অ্যালার্ট কার্ড
+    react_title, react_desc, react_color = _get_session_reaction_alert(hour)
+    reaction_html = (
+        f'<div class="tv-panel" style="border-left:4px solid {react_color};">'
+        f'<div style="font-size:13px; color:{react_color}; margin-bottom:4px;"><b>{react_title}</b></div>'
+        f'<div style="font-size:12px; color:#d1d4dc; line-height:1.5;"><b>মার্কেট রিঅ্যাকশন:</b> {react_desc}</div>'
+        "</div>"
+    )
+    st.markdown(reaction_html, unsafe_allow_html=True)
+
+    # ৪টি সেশন ও রিঅ্যাকশন কার্ড
     session_cards = []
-    for name, start, end in SESSIONS:
+    for name, start, end, behavior in SESSIONS:
         is_open = _is_in_range(hour, start, end)
         pill = (
             '<span class="tv-pill-green">● খোলা</span>'
@@ -213,7 +256,8 @@ def render_home(data: dict) -> None:
             f'<span style="font-size:13px; color:#ffffff;"><b>{name}</b></span>'
             f"{pill}"
             "</div>"
-            f'<div class="mono" style="font-size:11px; color:#9598a1; margin-top:5px;"><b>{start:02d}:০০ – {end:02d}:০০ BD</b></div>'
+            f'<div class="mono" style="font-size:11px; color:#9598a1; margin-top:4px;"><b>{start:02d}:০০ – {end:02d}:০০ BD</b></div>'
+            f'<div style="font-size:11px; color:#b2b5be; margin-top:4px;"><b>{behavior}</b></div>'
             "</div>"
         )
         session_cards.append(card)
@@ -225,6 +269,32 @@ def render_home(data: dict) -> None:
     )
     st.markdown(sessions_grid, unsafe_allow_html=True)
 
+    # শুধুমাত্র কোনো নিউজ থাকলেই ইকোনমিক ক্যালেন্ডার ও নিউজ অ্যালার্ট দেখাবে
+    alerts = data.get("news_alerts", [])
+    if alerts:
+        st.markdown(
+            f'<div style="display:flex; justify-content:space-between; align-items:center; margin:8px 0 8px 0;">'
+            f'<span style="font-size:15px; color:#f7a600;"><b>🚨 ইকোনমিক ক্যালেন্ডার ও নিউজ অ্যালার্ট</b></span>'
+            f'<span class="tv-pill-amber"><b>সক্রিয় নিউজ: {len(alerts)}টি</b></span>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+        for item in alerts:
+            impact_val = item.get("impact", "High")
+            border_col = "#ef5350" if impact_val == "High" else "#f7a600"
+            alert_card = (
+                f'<div class="tv-panel" style="border-left:4px solid {border_col};">'
+                '<div style="display:flex; justify-content:space-between; align-items:center; font-size:12px;">'
+                f'<span><b>কারেন্সি: {item.get("currency", "")}</b> · <b>ইমপ্যাক্ট: {impact_val}</b></span>'
+                f'<span class="mono" style="color:{border_col};"><b>⏰ {item.get("time", "")} BD</b></span>'
+                "</div>"
+                f'<div style="font-size:14px; color:#ffffff; margin-top:5px;"><b>ইভেন্ট: {item.get("event", "")}</b></div>'
+                '<div style="font-size:11px; color:#9598a1; margin-top:3px;"><b>সতর্কতা:</b> নিউজ প্রকাশের সময় স্প্রেড বাড়তে পারে ও দ্রুত স্পাইক তৈরি হতে পারে।</div>'
+                "</div>"
+            )
+            st.markdown(alert_card, unsafe_allow_html=True)
+
+    # চার্ট ও ওয়াচলিস্ট সেকশন
     active_pairs = [(k, v) for k, v in data["pairs"].items() if v.get("active", True)]
     if not active_pairs:
         st.info("**কোনো পেয়ার সক্রিয় নেই। বাম পাশের মেনু থেকে সেটিংসে গিয়ে পেয়ার চালু করুন।**")
@@ -308,21 +378,3 @@ def render_home(data: dict) -> None:
             "</div>"
         )
         st.markdown(pair_card, unsafe_allow_html=True)
-
-    alerts = data.get("news_alerts", [])
-    if alerts:
-        st.markdown(
-            '<div style="font-size:15px; color:#ffffff; margin:12px 0 8px 0;"><b>🔔 ইকোনমিক নিউজ অ্যালার্ট</b></div>',
-            unsafe_allow_html=True,
-        )
-        for item in alerts:
-            alert_card = (
-                '<div class="tv-panel" style="border-left:3px solid #f7a600;">'
-                '<div style="display:flex; justify-content:space-between; font-size:12px;">'
-                f'<span><b>কারেন্সি: {item.get("currency", "")}</b> · <b>ইমপ্যাক্ট: {item.get("impact", "High")}</b></span>'
-                f'<span class="mono" style="color:#f7a600;"><b>{item.get("time", "")} BD</b></span>'
-                "</div>"
-                f'<div style="font-size:14px; color:#ffffff; margin-top:5px;"><b>ইভেন্ট: {item.get("event", "")}</b></div>'
-                "</div>"
-            )
-            st.markdown(alert_card, unsafe_allow_html=True)
