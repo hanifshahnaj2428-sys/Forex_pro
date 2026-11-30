@@ -40,9 +40,7 @@ def _fmt_price(pair: str, val: float) -> str:
     return f"{val:,.{dec}f}"
 
 
-def _get_api_key(manual_key: str) -> str:
-    if manual_key and manual_key.strip():
-        return manual_key.strip()
+def _get_api_key() -> str:
     try:
         secret_key = st.secrets.get("TWELVEDATA_API_KEY", "")
         if secret_key:
@@ -59,7 +57,7 @@ def _fetch_live_candles(
     api_key: str,
 ) -> tuple[list[dict] | None, str]:
     if not api_key:
-        return None, "API Key নেই (স্বয়ংক্রিয় ব্যাকআপ ক্যান্ডেল দেখানো হচ্ছে)"
+        return None, "API Key নেই (স্বয়ংক্রিয় ক্যান্ডেল দেখানো হচ্ছে)"
 
     url = "https://api.twelvedata.com/time_series"
     params = {
@@ -77,7 +75,7 @@ def _fetch_live_candles(
 
         if payload.get("status") == "error" or "values" not in payload:
             msg = payload.get("message", "ডেটা পাওয়া যায়নি")
-            return None, f"API সতর্কতা: {msg} (ব্যাকআপ ক্যান্ডেল চালু)"
+            return None, f"API সতর্কতা: {msg} (স্বয়ংক্রিয় ক্যান্ডেল চালু)"
 
         raw_values = list(reversed(payload["values"]))
         candles = []
@@ -99,11 +97,11 @@ def _fetch_live_candles(
             )
 
         if len(candles) < 8:
-            return None, "পর্যাপ্ত ক্যান্ডেল পাওয়া যায়নি (ব্যাকআপ ক্যান্ডেল চালু)"
+            return None, "পর্যাপ্ত ক্যান্ডেল পাওয়া যায়নি (স্বয়ংক্রিয় ক্যান্ডেল চালু)"
 
         return candles, "Twelve Data মার্কেট ফিড"
     except Exception as exc:
-        return None, f"সংযোগ সমস্যা ({exc}) — ব্যাকআপ ক্যান্ডেল চালু"
+        return None, f"সংযোগ সমস্যা ({exc}) — স্বয়ংক্রিয় ক্যান্ডেল চালু"
 
 
 def _build_default_candles(
@@ -385,14 +383,6 @@ def render_smc_tool(data: dict) -> None:
             key="smc_scan_tf",
         )
 
-        manual_api_key = st.text_input(
-            "**Twelve Data API Key (ঐচ্ছিক — Secrets-এ না থাকলে এখানে দিন)**",
-            value="",
-            type="password",
-            placeholder="API Key দিন অথবা ফাঁকা রাখুন",
-            key="smc_td_api_key",
-        )
-
         selected_tool_key = st.radio(
             "**যে SMC Tool স্ক্যান করতে চান তা সিলেক্ট করুন:**",
             [t[0] for t in SMC_TOOLS],
@@ -408,7 +398,7 @@ def render_smc_tool(data: dict) -> None:
     if run_scan:
         chosen_tool = next(t for t in SMC_TOOLS if t[0] == selected_tool_key)
         step_min, bar_cnt, td_int, tf_desc = TIMEFRAME_CONFIG[selected_tf]
-        api_key = _get_api_key(manual_api_key)
+        api_key = _get_api_key()
 
         live_candles, source_status = _fetch_live_candles(
             pair=selected_pair,
