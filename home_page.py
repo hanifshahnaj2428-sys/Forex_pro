@@ -14,6 +14,13 @@ SESSIONS = [
     ("নিউ ইয়র্ক", 19, 4),
 ]
 
+TIMEFRAMES = {
+    "15m": (15, 48),
+    "1H": (60, 42),
+    "4H": (240, 36),
+    "1D": (1440, 30),
+}
+
 
 def _is_in_range(hour: int, start: int, end: int) -> bool:
     if start < end:
@@ -44,31 +51,46 @@ def _fmt_price(pair: str, val: float) -> str:
     return f"{val:,.5f}"
 
 
-def _build_candles(pair: str, pdh: float, pdl: float, current: float, bars: int = 36) -> list[dict]:
+def _build_candles_and_volume(
+    pair: str,
+    pdh: float,
+    pdl: float,
+    current: float,
+    step_minutes: int = 60,
+    bars: int = 42,
+) -> tuple[list[dict], list[dict]]:
     low_bound = min(pdl, current)
     high_bound = max(pdh, current)
-    span = max(high_bound - low_bound, abs(current) * 0.002, 1e-4)
+    span = max(high_bound - low_bound, abs(current) * 0.0025, 1e-4)
     base_mid = (low_bound + high_bound) / 2.0
-    amp = span * 0.36
+    amp = span * 0.38
     decimals = 2 if ("XAU" in pair or "ETH" in pair) else (3 if "JPY" in pair else 5)
 
-    start_dt = datetime.now(BD_TZ) - timedelta(hours=bars)
+    start_dt = datetime.now(BD_TZ) - timedelta(minutes=step_minutes * bars)
     candles = []
+    volumes = []
     prev_close = round(max(low_bound, min(high_bound, base_mid)), decimals)
 
     for i in range(bars):
-        t_sec = int((start_dt + timedelta(hours=i)).timestamp())
-        wave = math.sin(i * 0.45) * amp + math.cos(i * 0.22) * (amp * 0.45)
+        t_sec = int((start_dt + timedelta(minutes=step_minutes * i)).timestamp())
+        wave = (
+            math.sin(i * 0.42) * amp
+            + math.cos(i * 0.19) * (amp * 0.45)
+            + math.sin(i * 0.85) * (amp * 0.15)
+        )
         raw_close = base_mid + wave
         if i == bars - 1:
             raw_close = current
-        close_p = round(max(low_bound * 0.999, min(high_bound * 1.001, raw_close)), decimals)
+
+        close_p = round(max(low_bound * 0.9985, min(high_bound * 1.0015, raw_close)), decimals)
         open_p = prev_close
-        wick_up = abs(close_p - open_p) * 0.55 + span * 0.06
-        wick_dn = abs(close_p - open_p) * 0.55 + span * 0.06
+        body_span = abs(close_p - open_p)
+        wick_up = body_span * 0.65 + span * 0.05
+        wick_dn = body_span * 0.65 + span * 0.05
         high_p = round(max(open_p, close_p) + wick_up, decimals)
         low_p = round(min(open_p, close_p) - wick_dn, decimals)
 
+        is_up = close_p >= open_p
         candles.append(
             {
                 "time": t_sec,
@@ -78,37 +100,80 @@ def _build_candles(pair: str, pdh: float, pdl: float, current: float, bars: int 
                 "close": close_p,
             }
         )
+
+        vol_val = int(450 + abs(math.sin(i * 0.6 + 0.4)) * 1200 + (body_span / max(span, 1e-6)) * 600)
+        volumes.append(
+            {
+                "time": t_sec,
+                "value": vol_val,
+                "color": "rgba(38, 166, 154, 0.35)" if is_up else "rgba(239, 83, 80, 0.35)",
+            }
+        )
         prev_close = close_p
 
-    return candles
+    return candles, volumes
 
 
-def _render_tv_chart(pair: str, pdh: float, pdl: float, current: float) -> None:
-    candles_json = json.dumps(_build_candles(pair, pdh, pdl, current))
+def _render_tv_chart(
+    pair: str,
+    pdh: float,
+    pdl: float,
+    current: float,
+    tf_label: str,
+    step_minutes: int,
+    bars: int,
+) -> None:
+    candles, volumes = _build_candles_and_volume(pair, pdh, pdl, current, step_minutes, bars)
+    candles_json = json.dumps(candles)
+    volumes_json = json.dumps(volumes)
+    show_sec = "true" if tf_label == "15m" else "false"
+
     html = (
-        '<div id="tv_chart_box" style="width:100%; height:250px; border-radius:8px; overflow:hidden; border:1px solid #2a2e39; background:#131722;"></div>'
+        '<div style="position:relative; width:100%; height:290px; border-radius:10px; overflow:hidden; border:1px solid #2a2e39; background:#131722;">'
+        f'<div style="position:absolute; top:8px; left:10px; z-index:10; background:rgba(19,23,34,0.88); border:1px solid #2a2e39; padding:3px 8px; border-radius:6px; font-size:11px; color:#d1d4dc; font-family:JetBrains Mono,monospace;">'
+        f'<b>{pair} · {tf_label}</b>'
+        "</div>"
+        '<div id="tv_chart_box" style="width:100%; height:100%;"></div>'
+        "</div>"
         '<script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"></script>'
         "<script>"
         "const container = document.getElementById('tv_chart_box');"
         "const chart = LightweightCharts.createChart(container, {"
         "width: container.clientWidth,"
-        "height: 250,"
-        "layout: { background: { type: 'solid', color: '#131722' }, textColor: '#d1d4dc' },"
-        "grid: { vertLines: { color: '#1e222d' }, horzLines: { color: '#1e222d' } },"
-        "rightPriceScale: { borderColor: '#2a2e39' },"
-        "timeScale: { borderColor: '#2a2e39', timeVisible: true, secondsVisible: false }"
+        "height: 290,"
+        "layout: { background: { type: 'solid', color: '#131722' }, textColor: '#b2b5be' },"
+        "grid: { vertLines: { color: 'rgba(42, 46, 57, 0.55)' }, horzLines: { color: 'rgba(42, 46, 57, 0.55)' } },"
+        "crosshair: { mode: LightweightCharts.CrosshairMode.Normal },"
+        "rightPriceScale: { borderColor: '#2a2e39', scaleMargins: { top: 0.12, bottom: 0.22 } },"
+        f"timeScale: {{ borderColor: '#2a2e39', timeVisible: true, secondsVisible: {show_sec} }}"
         "});"
         "const series = chart.addCandlestickSeries({"
         "upColor: '#26a69a', downColor: '#ef5350', borderVisible: false,"
         "wickUpColor: '#26a69a', wickDownColor: '#ef5350'"
         "});"
-        f"series.setData({candles_json});"
-        f"series.createPriceLine({{ price: {pdh}, color: '#2962ff', lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: 'PDH' }});"
-        f"series.createPriceLine({{ price: {pdl}, color: '#f7a600', lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: 'PDL' }});"
+        "series.setData(" + candles_json + ");"
+        "const volSeries = chart.addHistogramSeries({"
+        "priceFormat: { type: 'volume' }, priceScaleId: '',"
+        "scaleMargins: { top: 0.8, bottom: 0 }"
+        "});"
+        "volSeries.setData(" + volumes_json + ");"
+        "series.createPriceLine({"
+        f"price: {pdh}, color: '#2962ff', lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed,"
+        "axisLabelVisible: true, title: 'PDH'"
+        "});"
+        "series.createPriceLine({"
+        f"price: {pdl}, color: '#f7a600', lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed,"
+        "axisLabelVisible: true, title: 'PDL'"
+        "});"
+        "series.createPriceLine({"
+        f"price: {current}, color: '#26a69a', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dotted,"
+        "axisLabelVisible: true, title: 'NOW'"
+        "});"
+        "chart.timeScale().fitContent();"
         "window.addEventListener('resize', () => { chart.applyOptions({ width: container.clientWidth }); });"
         "</script>"
     )
-    components.html(html, height=258)
+    components.html(html, height=298)
 
 
 def render_home(data: dict) -> None:
@@ -125,7 +190,7 @@ def render_home(data: dict) -> None:
     clock_html = (
         '<div class="tv-panel">'
         '<div style="display:flex; justify-content:space-between; align-items:center;">'
-        '<span style="font-size:13px; color:#9598a1; font-weight:700;">🕒 <b>বিডি টার্মিনাল • UTC+6</b></span>'
+        '<span style="font-size:13px; color:#9598a1;">🕒 <b>বিডি টার্মিনাল • UTC+6</b></span>'
         f"{overlap_badge}"
         "</div>"
         f'<div class="mono" style="font-size:28px; color:#ffffff; margin-top:4px;"><b>{now_bd.strftime("%H:%M:%S")}</b></div>'
@@ -162,15 +227,23 @@ def render_home(data: dict) -> None:
 
     active_pairs = [(k, v) for k, v in data["pairs"].items() if v.get("active", True)]
     if not active_pairs:
-        st.info("**কোনো পেয়ার সক্রিয় নেই। সেটিংস থেকে পেয়ার চালু করুন।**")
+        st.info("**কোনো পেয়ার সক্রিয় নেই। বাম পাশের মেনু থেকে সেটিংসে গিয়ে পেয়ার চালু করুন।**")
         return
 
     pair_names = [k for k, _ in active_pairs]
-    selected_pair = st.selectbox(
-        "**ট্রেডিংভিউ চার্ট পেয়ার নির্বাচন করুন**",
+    c_pair, c_tf = st.columns([2, 1])
+    selected_pair = c_pair.selectbox(
+        "**ট্রেডিংভিউ পেয়ার**",
         pair_names,
         key="tv_selected_pair",
     )
+    selected_tf = c_tf.selectbox(
+        "**টাইমফ্রেম**",
+        list(TIMEFRAMES.keys()),
+        index=1,
+        key="tv_selected_tf",
+    )
+
     sel_cfg = data["pairs"][selected_pair]
     sel_pdh = float(sel_cfg["pdh"])
     sel_pdl = float(sel_cfg["pdl"])
@@ -194,7 +267,9 @@ def render_home(data: dict) -> None:
         "</div>"
     )
     st.markdown(chart_header_html, unsafe_allow_html=True)
-    _render_tv_chart(selected_pair, sel_pdh, sel_pdl, sel_curr)
+
+    step_min, bar_cnt = TIMEFRAMES[selected_tf]
+    _render_tv_chart(selected_pair, sel_pdh, sel_pdl, sel_curr, selected_tf, step_min, bar_cnt)
 
     watchlist_title = (
         '<div style="display:flex; justify-content:space-between; align-items:center; margin:12px 0 8px 0;">'
