@@ -1,6 +1,5 @@
 import streamlit as st
 from home_page import render_home
-from risk_page import render_risk_calculator
 from settings_page import render_settings
 from storage import load_data
 
@@ -81,7 +80,7 @@ st.markdown(
             border-top: 1px solid #2a2e39;
             padding: 6px 8px;
             z-index: 999;
-            gap: 6px;
+            gap: 8px;
         }
         .stTabs [data-baseweb="tab"] {
             flex: 1;
@@ -114,17 +113,13 @@ st.markdown(
 
 data = load_data()
 
-tab_home, tab_risk, tab_settings = st.tabs([
+tab_home, tab_settings = st.tabs([
     "📊 হোম ও চার্ট",
-    "🧮 রিস্ক ক্যালকুলেটর",
     "⚙️ সেটিংস",
 ])
 
 with tab_home:
     render_home(data)
-
-with tab_risk:
-    render_risk_calculator(data)
 
 with tab_settings:
     render_settings(data)
